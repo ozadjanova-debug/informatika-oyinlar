@@ -1,0 +1,2023 @@
+<!DOCTYPE html>
+<html lang="uz"><head><base href="https://131699360-atari-embeds.googleusercontent.com/embeds/928209f300890cc864ba5f6dbbfbf517/inner-frame-minified.html?jsh=m%3B%2F_%2Fscs%2Fabc-static%2F_%2Fjs%2Fk%3Dgapi.lb.en.smUXTMp7CeY.O%2Fd%3D1%2Frs%3DAHpOoo_-UMASGI-dbLvJPxfO6N46l3l46A%2Fm%3D__features__" target="_blank">
+      <script>
+        (function() {
+          if (window.__atariInitRender) {
+            window.__atariInitRender(false);
+            return;
+          }
+          var isLiquid = false;
+          var guardsInstalled = false;
+          var LOCAL_DOWNLOAD_URL_RE = /^(?:blob|data):/i;
+          var PROTOCOL_RELATIVE_RE = /^[\/\\]{2}/;
+          var FORBIDDEN_TAG_RE = /^(?:iframe|frame|object|embed)$/i;
+          var XLINK_NS = 'http://www.w3.org/1999/xlink';
+          var origPreventDefault = Event.prototype.preventDefault;
+          var origStopPropagation = Event.prototype.stopPropagation;
+          var origStopImmediatePropagation =
+              Event.prototype.stopImmediatePropagation;
+          var origAddEventListener = EventTarget.prototype.addEventListener;
+          var origRemoveEventListener =
+              EventTarget.prototype.removeEventListener;
+          var origWindowStop = window.stop ? window.stop.bind(window) : null;
+          var origElementRemove = Element.prototype.remove;
+          var origGetAttribute = Element.prototype.getAttribute;
+          var origGetAttributeNS = Element.prototype.getAttributeNS;
+          var origHasAttribute = Element.prototype.hasAttribute;
+          var origHasAttributeNS = Element.prototype.hasAttributeNS;
+          var origSetAttribute = Element.prototype.setAttribute;
+          var origSetAttributeNS = Element.prototype.setAttributeNS;
+          var origSetAttributeNode = Element.prototype.setAttributeNode;
+          var origSetAttributeNodeNS = Element.prototype.setAttributeNodeNS;
+          var origRemoveAttribute = Element.prototype.removeAttribute;
+          var origRemoveAttributeNS = Element.prototype.removeAttributeNS;
+          var origComposedPath = Event.prototype.composedPath;
+          var origCreateElement = Document.prototype.createElement;
+          var origCreateElementNS = Document.prototype.createElementNS;
+          var validatingEvents =
+              typeof WeakSet !== 'undefined' ? new WeakSet() : null;
+          var activeDeferredListeners = null;
+          var inProgrammaticClick = 0;
+
+          function isLinkElement(el) {
+            var tag = el && el.tagName && el.tagName.toLowerCase();
+            return tag === 'a' || tag === 'area';
+          }
+
+          function hasLinkHref(link) {
+            return origHasAttribute.call(link, 'href') ||
+                origHasAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns the href of an HTML or SVG link, which may only have the
+          // legacy xlink:href attribute.
+          function getLinkHref(link) {
+            return origGetAttribute.call(link, 'href') ||
+                origGetAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          function removeLinkHref(link) {
+            origRemoveAttribute.call(link, 'href');
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+          }
+
+          // Returns whether the link downloads a file that the app created,
+          // which doesn't send data to other sites.
+          function isLocalDownloadLink(link, href) {
+            return origHasAttribute.call(link, 'download') &&
+                LOCAL_DOWNLOAD_URL_RE.test(href);
+          }
+
+          function isRefreshValue(val) {
+            return String(val || '').trim().toLowerCase() === 'refresh';
+          }
+
+          function purgeMetaRefresh(root) {
+            if (!root || !root.querySelectorAll) return;
+            var metas = root.querySelectorAll('meta[http-equiv]');
+            for (var i = 0; i < metas.length; i++) {
+              if (isRefreshValue(
+                  origGetAttribute.call(metas[i], 'http-equiv'))) {
+                origElementRemove.call(metas[i]);
+              }
+            }
+            var frames = root.querySelectorAll('iframe, frame, object, embed');
+            for (var j = 0; j < frames.length; j++) {
+              origElementRemove.call(frames[j]);
+            }
+          }
+
+          function getParentOrHost(node) {
+            if (!node) return null;
+            if (node.parentElement) return node.parentElement;
+            var parent = node.parentNode;
+            return parent && parent.host ? parent.host : null;
+          }
+
+          function findLinkFromNode(startNode, requireHref) {
+            var el = startNode;
+            while (el && el !== document) {
+              if (isLinkElement(el) && (!requireHref || hasLinkHref(el))) {
+                return el;
+              }
+              el = getParentOrHost(el);
+            }
+            return null;
+          }
+
+          function findLinkFromEvent(e) {
+            if (origComposedPath) {
+              try {
+                var path = origComposedPath.call(e);
+                for (var i = 0; i < path.length; i++) {
+                  var node = path[i];
+                  if (isLinkElement(node) && hasLinkHref(node)) {
+                    return node;
+                  }
+                }
+              } catch (err) {}
+            }
+            return findLinkFromNode(e.target, true);
+          }
+
+          // Keeps the app from opening popups, navigating its frame, and
+          // adding meta refresh tags. document.open() keeps the window, its
+          // prototypes, and the document, so these are installed once per
+          // frame rather than on every render.
+          function installNavigationGuards() {
+            try {
+              Object.defineProperty(window, 'open', {
+                value: function() {
+                  return null;
+                },
+                writable: false,
+                configurable: false
+              });
+            } catch (err) {
+              window.open = function() {
+                return null;
+              };
+            }
+            if (window.navigation && window.navigation.addEventListener) {
+              origAddEventListener.call(
+                  window.navigation, 'navigate', function(e) {
+                    if (!e.cancelable || e.destination.sameDocument) return;
+                    if (e.downloadRequest !== null &&
+                        LOCAL_DOWNLOAD_URL_RE.test(e.destination.url)) {
+                      return;
+                    }
+                    origPreventDefault.call(e);
+                  }, true);
+            }
+            var iframeWinDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentWindow');
+            if (iframeWinDesc && iframeWinDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentWindow', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            var iframeDocDesc = typeof HTMLIFrameElement !== 'undefined' &&
+                Object.getOwnPropertyDescriptor(
+                    HTMLIFrameElement.prototype, 'contentDocument');
+            if (iframeDocDesc && iframeDocDesc.get) {
+              Object.defineProperty(
+                  HTMLIFrameElement.prototype, 'contentDocument', {
+                    get: function() {
+                      return null;
+                    },
+                    configurable: false,
+                    enumerable: true
+                  });
+            }
+            Document.prototype.createElement = function(tagName, options) {
+              if (FORBIDDEN_TAG_RE.test(String(tagName || ''))) {
+                return origCreateElement.call(this, 'div', options);
+              }
+              return origCreateElement.apply(this, arguments);
+            };
+            if (origCreateElementNS) {
+              Document.prototype.createElementNS = function(ns, qName, opts) {
+                var local = String(qName || '').split(':').pop();
+                if (FORBIDDEN_TAG_RE.test(local)) {
+                  return origCreateElement.call(this, 'div');
+                }
+                return origCreateElementNS.apply(this, arguments);
+              };
+            }
+            var origClick = HTMLElement.prototype.click;
+            HTMLElement.prototype.click = function() {
+              var link = findLinkFromNode(this, true);
+              if (link) {
+                var clickHref = (getLinkHref(link) || '').trim();
+                if (!clickHref.startsWith('#') &&
+                    !isLocalDownloadLink(link, clickHref)) {
+                  return;
+                }
+              }
+              inProgrammaticClick++;
+              try {
+                return origClick.apply(this, arguments);
+              } finally {
+                inProgrammaticClick--;
+              }
+            };
+            function isMetaRefreshAttr(el, name, value) {
+              return el && el.tagName &&
+                  el.tagName.toLowerCase() === 'meta' &&
+                  String(name || '').trim().toLowerCase() === 'http-equiv' &&
+                  isRefreshValue(value);
+            }
+            function validateIfActiveLink(el) {
+              if (!activeDeferredListeners || !isLinkElement(el) ||
+                  !hasLinkHref(el)) {
+                return;
+              }
+              var curHref = (getLinkHref(el) || '').trim();
+              if (!curHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    activeDeferredListeners.event, el, curHref,
+                    activeDeferredListeners.programmatic);
+              }
+            }
+            Element.prototype.setAttribute = function(name, value) {
+              if (isMetaRefreshAttr(this, name, value)) {
+                origElementRemove.call(this);
+                return;
+              }
+              var res = origSetAttribute.apply(this, arguments);
+              if (String(name || '').toLowerCase() === 'href') {
+                validateIfActiveLink(this);
+              }
+              return res;
+            };
+            if (origSetAttributeNS) {
+              Element.prototype.setAttributeNS = function(ns, name, value) {
+                var local = String(name || '');
+                if (local.includes(':')) local = local.split(':').pop();
+                if (isMetaRefreshAttr(this, local, value)) {
+                  origElementRemove.call(this);
+                  return;
+                }
+                var res = origSetAttributeNS.apply(this, arguments);
+                if (local.toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNode) {
+              Element.prototype.setAttributeNode = function(attr) {
+                if (attr && isMetaRefreshAttr(this, attr.name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNode.apply(this, arguments);
+                if (attr && String(attr.name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            if (origSetAttributeNodeNS) {
+              Element.prototype.setAttributeNodeNS = function(attr) {
+                var name = attr && (attr.localName || attr.name);
+                if (attr && isMetaRefreshAttr(this, name, attr.value)) {
+                  origElementRemove.call(this);
+                  return null;
+                }
+                var res = origSetAttributeNodeNS.apply(this, arguments);
+                if (String(name || '').toLowerCase() === 'href') {
+                  validateIfActiveLink(this);
+                }
+                return res;
+              };
+            }
+            function wrapHrefSetter(ctor) {
+              if (!ctor || !ctor.prototype) return;
+              var hrefDesc = Object.getOwnPropertyDescriptor(
+                  ctor.prototype, 'href');
+              if (hrefDesc && hrefDesc.set) {
+                Object.defineProperty(ctor.prototype, 'href', {
+                  get: hrefDesc.get,
+                  set: function(value) {
+                    hrefDesc.set.call(this, value);
+                    validateIfActiveLink(this);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            if (typeof HTMLAnchorElement !== 'undefined') {
+              wrapHrefSetter(HTMLAnchorElement);
+            }
+            if (typeof HTMLAreaElement !== 'undefined') {
+              wrapHrefSetter(HTMLAreaElement);
+            }
+            if (typeof HTMLMetaElement !== 'undefined') {
+              var desc = Object.getOwnPropertyDescriptor(
+                  HTMLMetaElement.prototype, 'httpEquiv');
+              if (desc && desc.set) {
+                Object.defineProperty(HTMLMetaElement.prototype, 'httpEquiv', {
+                  get: desc.get,
+                  set: function(value) {
+                    if (isRefreshValue(value)) {
+                      origElementRemove.call(this);
+                      return;
+                    }
+                    desc.set.call(this, value);
+                  },
+                  configurable: true,
+                  enumerable: true
+                });
+              }
+            }
+            Event.prototype.stopPropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopPropagation.apply(this, arguments);
+            };
+            Event.prototype.stopImmediatePropagation = function() {
+              if (validatingEvents && validatingEvents.has(this)) {
+                return;
+              }
+              return origStopImmediatePropagation.apply(this, arguments);
+            };
+            var cancelBubbleDesc = Object.getOwnPropertyDescriptor(
+                Event.prototype, 'cancelBubble');
+            if (cancelBubbleDesc && cancelBubbleDesc.set) {
+              Object.defineProperty(Event.prototype, 'cancelBubble', {
+                get: cancelBubbleDesc.get,
+                set: function(val) {
+                  if (val && validatingEvents && validatingEvents.has(this)) {
+                    return;
+                  }
+                  cancelBubbleDesc.set.call(this, val);
+                },
+                configurable: true,
+                enumerable: true
+              });
+            }
+            function wrapAddEventListener(origFn) {
+              return function(type, listener, options) {
+                var res = origFn.apply(this, arguments);
+                if (activeDeferredListeners &&
+                    type === activeDeferredListeners.type) {
+                  origRemoveEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                  origAddEventListener.call(
+                      window, activeDeferredListeners.type,
+                      activeDeferredListeners.fn, false);
+                }
+                return res;
+              };
+            }
+            var origWinAdd = window.addEventListener || origAddEventListener;
+            EventTarget.prototype.addEventListener =
+                wrapAddEventListener(origAddEventListener);
+            if (typeof Window !== 'undefined' && Window.prototype) {
+              try {
+                Window.prototype.addEventListener =
+                    wrapAddEventListener(origWinAdd);
+              } catch (err) {}
+            }
+            try {
+              window.addEventListener = wrapAddEventListener(origWinAdd);
+            } catch (err) {}
+            function observeMutations(target) {
+              if (!target || typeof MutationObserver === 'undefined') return;
+              new MutationObserver(function(mutations) {
+                if (activeDeferredListeners) {
+                  for (var i = 0; i < mutations.length; i++) {
+                    var m = mutations[i];
+                    if (m.type === 'attributes' &&
+                        isLinkElement(m.target) &&
+                        hasLinkHref(m.target)) {
+                      var mHref = (getLinkHref(m.target) || '').trim();
+                      if (!mHref.startsWith('#')) {
+                        handleLiquidExternalLink(
+                            activeDeferredListeners.event, m.target, mHref,
+                            activeDeferredListeners.programmatic);
+                      }
+                    }
+                  }
+                }
+                purgeMetaRefresh(target);
+              }).observe(target, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['http-equiv', 'href']
+              });
+            }
+            observeMutations(document);
+            if (Element.prototype.attachShadow) {
+              var origAttachShadow = Element.prototype.attachShadow;
+              Element.prototype.attachShadow = function() {
+                var sr = origAttachShadow.apply(this, arguments);
+                observeMutations(sr);
+                return sr;
+              };
+            }
+          }
+
+          // Returns the URL of an absolute or protocol-relative href, or null.
+          function parseAbsoluteUrl(href) {
+            var candidate =
+                PROTOCOL_RELATIVE_RE.test(href) ? 'https:' + href : href;
+            try {
+              return new URL(candidate);
+            } catch (err) {
+              return null;
+            }
+          }
+
+          // Opens the link in a new tab through the Google redirector, which
+          // warns users before they leave for another site.
+          function routeThroughRedirector(link, url) {
+            var redirectUrl = url.href;
+            if (url.origin !== 'https://www.google.com' ||
+                url.pathname !== '/url' ||
+                !url.searchParams.has('q')) {
+              redirectUrl = 'https://www.google.com/url?q=' +
+                  encodeURIComponent(url.href);
+            }
+            origSetAttribute.call(link, 'href', redirectUrl);
+            origRemoveAttributeNS.call(link, XLINK_NS, 'href');
+            origSetAttribute.call(link, 'target', '_blank');
+            origSetAttribute.call(link, 'rel', 'noopener noreferrer');
+          }
+
+          // Lets Liquid App links open web pages only through the redirector,
+          // and blocks links with other protocols, such as javascript:.
+          // Context menu events rewrite or remove the link attribute so that
+          // "Open link in new tab" also goes through the redirector or is
+          // disabled.
+          function handleLiquidExternalLink(e, link, href, programmatic) {
+            if (isLocalDownloadLink(link, href)) return;
+            if (programmatic || inProgrammaticClick > 0) {
+              removeLinkHref(link);
+              origPreventDefault.call(e);
+              origStopPropagation.call(e);
+              return;
+            }
+            var url = parseAbsoluteUrl(href);
+            var protocol = url ? url.protocol : '';
+            if (protocol === 'http:' || protocol === 'https:') {
+              routeThroughRedirector(link, url);
+            } else if (protocol !== 'mailto:' && protocol !== 'tel:') {
+              if (e.type === 'contextmenu') {
+                removeLinkHref(link);
+              } else {
+                origPreventDefault.call(e);
+                origStopPropagation.call(e);
+              }
+            }
+          }
+
+          function validateLiquidLinkAfterBubble(e, anchor, programmatic) {
+            if (validatingEvents) {
+              validatingEvents.add(e);
+            }
+            var state = {
+              type: e.type,
+              fn: onBubble,
+              event: e,
+              programmatic: programmatic
+            };
+            activeDeferredListeners = state;
+            function checkTarget(ev) {
+              var targetLink = anchor || findLinkFromEvent(ev);
+              if (!targetLink || !hasLinkHref(targetLink)) return;
+              var latestHref = (getLinkHref(targetLink) || '').trim();
+              if (!latestHref.startsWith('#')) {
+                handleLiquidExternalLink(
+                    ev, targetLink, latestHref, programmatic);
+              }
+            }
+            Promise.resolve().then(function() {
+              checkTarget(e);
+              if (activeDeferredListeners === state) {
+                activeDeferredListeners = null;
+              }
+            });
+            function onBubble(ev) {
+              origRemoveEventListener.call(window, ev.type, onBubble, false);
+              checkTarget(ev);
+            }
+            origAddEventListener.call(window, e.type, onBubble, false);
+          }
+
+          function handleLinkClick(e) {
+            var programmatic = inProgrammaticClick > 0;
+            // Find the nearest ancestor link (handles nested icons, spans,
+            // svgs, and shadow DOM).
+            var anchor = findLinkFromEvent(e);
+            if (!anchor) {
+              if (isLiquid) {
+                validateLiquidLinkAfterBubble(e, null, programmatic);
+              }
+              return;
+            }
+
+            if (isLiquid) {
+              validateLiquidLinkAfterBubble(e, anchor, programmatic);
+            }
+            var href = (getLinkHref(anchor) || '').trim();
+            if (!href.startsWith('#')) {
+              if (isLiquid) {
+                handleLiquidExternalLink(e, anchor, href, programmatic);
+              }
+              return;
+            }
+            if (e.type === 'contextmenu') return;
+
+            // Prevent default <base target="_blank"> navigation to a new blank tab.
+            origPreventDefault.call(e);
+            if (!isLiquid) {
+              origStopPropagation.call(e);
+            }
+
+            // Handle empty anchor or top anchor.
+            if (href === '#' || href === '#top') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+              return;
+            }
+
+            // Resolve target element by id, falling back to legacy name attribute.
+            var targetId = href.slice(1);
+            try {
+              targetId = decodeURIComponent(targetId);
+            } catch (err) {}
+
+            var targetEl = document.getElementById(targetId);
+            if (!targetEl) {
+              try {
+                var escaped = window.CSS && CSS.escape ? CSS.escape(targetId) : targetId.replace(/["\\]/g, '\\$&');
+                targetEl = document.querySelector('[name="' + escaped + '"]');
+              } catch (err) {}
+            }
+
+            // Smoothly scroll to the target within the embed and update URL hash history.
+            if (targetEl) {
+              targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              if (window.history && window.history.pushState) {
+                window.history.pushState(null, '', href);
+              }
+            }
+          }
+
+          function initRender(nextIsLiquid) {
+            isLiquid = isLiquid || !!nextIsLiquid;
+            if (isLiquid) {
+              if (!guardsInstalled) {
+                guardsInstalled = true;
+                installNavigationGuards();
+              } else {
+                try {
+                  window.addEventListener =
+                      EventTarget.prototype.addEventListener;
+                } catch (err) {}
+              }
+              // document.open() removes the window's listeners, so this is
+              // added on every render.
+              origAddEventListener.call(window, 'beforeunload', function(e) {
+                origPreventDefault.call(e);
+                if (origWindowStop) {
+                  origWindowStop();
+                }
+              }, true);
+              purgeMetaRefresh(document);
+            }
+            // Listen during capturing phase to preempt <base target="_blank">.
+            origAddEventListener.call(
+                document, 'click', handleLinkClick, true);
+            if (isLiquid) {
+              origAddEventListener.call(
+                  document, 'auxclick', handleLinkClick, true);
+              origAddEventListener.call(
+                  document, 'contextmenu', handleLinkClick, true);
+            }
+          }
+
+          try {
+            Object.defineProperty(window, '__atariInitRender', {
+              value: initRender,
+              writable: false,
+              configurable: false
+            });
+          } catch (err) {
+            window.__atariInitRender = initRender;
+          }
+          initRender(false);
+        })();
+      </script>
+    
+
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>23-mavzu: CAD/CAM, Tizim tahlili va Hujjatlar tahlili usuli</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #0f2573 0%, #1d4ed8 50%, #1e3a8a 100%);
+      color: #ffffff;
+    }
+
+    /* Main 16:9 single-screen container */
+    .app-container {
+      width: 100%;
+      height: 100vh;
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 12px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Top Header Bar */
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(9, 19, 64, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 16px;
+      padding: 8px 16px;
+      flex-shrink: 0;
+    }
+
+    .topic-title {
+      font-size: clamp(13px, 1.35vw, 18px);
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .top-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: clamp(12px, 1.05vw, 14px);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: clamp(12px, 1.05vw, 14px);
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.97);
+    }
+
+    .ctrl-btn.download {
+      background: #10b981;
+      border-color: #6ee7b7;
+      color: #052e22;
+    }
+
+    .ctrl-btn.download:hover {
+      background: #34d399;
+    }
+
+    /* Two-column main workspace */
+    .main-grid {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 18px;
+      margin-top: 10px;
+    }
+
+    /* Left Column: Pure CSS 26-Sector Conic-Gradient Wheel */
+    .left-panel {
+      width: 45%;
+      min-width: 330px;
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 22px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .wheel-box {
+      position: relative;
+      width: min(345px, 45vh);
+      height: min(345px, 45vh);
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Top Pointer Triangle */
+    .pointer {
+      position: absolute;
+      top: -13px;
+      left: 50%;
+      margin-left: -14px;
+      width: 0;
+      height: 0;
+      border-left: 14px solid transparent;
+      border-right: 14px solid transparent;
+      border-top: 25px solid #ffd15c;
+      z-index: 25;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+    }
+
+    /* Outer Ring */
+    .wheel-frame {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      padding: 7px;
+      background: rgba(255, 255, 255, 0.26);
+      box-shadow: 0 12px 30px rgba(6, 12, 48, 0.5);
+    }
+
+    /* 26 sectors = 360 / 26 = 13.84615deg per sector */
+    .wheel-disk {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 3px solid #ffffff;
+      background: conic-gradient(
+        #ef4444 0deg 13.85deg,
+        #10b981 13.85deg 27.69deg,
+        #f59e0b 27.69deg 41.54deg,
+        #8b5cf6 41.54deg 55.38deg,
+        #ec4899 55.38deg 69.23deg,
+        #06b6d4 69.23deg 83.08deg,
+        #22c55e 83.08deg 96.92deg,
+        #f97316 96.92deg 110.77deg,
+        #6366f1 110.77deg 124.62deg,
+        #d946ef 124.62deg 138.46deg,
+        #14b8a6 138.46deg 152.31deg,
+        #eab308 152.31deg 166.15deg,
+        #3b82f6 166.15deg 180.00deg,
+        #f43f5e 180.00deg 193.85deg,
+        #84cc16 193.85deg 207.69deg,
+        #a855f7 207.69deg 221.54deg,
+        #fb7185 221.54deg 235.38deg,
+        #0ea5e9 235.38deg 249.23deg,
+        #34d399 249.23deg 263.08deg,
+        #fb923c 263.08deg 276.92deg,
+        #e11d48 276.92deg 290.77deg,
+        #059669 290.77deg 304.62deg,
+        #d97706 304.62deg 318.46deg,
+        #7c3aed 318.46deg 332.31deg,
+        #0284c7 332.31deg 346.15deg,
+        #db2777 346.15deg 360.00deg
+      );
+      transition: transform 4s cubic-bezier(0.15, 0.85, 0.2, 1);
+      -webkit-transition: -webkit-transform 4s cubic-bezier(0.15, 0.85, 0.2, 1);
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    .spoke {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 28px;
+      height: 50%;
+      margin-left: -14px;
+      transform-origin: 50% 100%;
+      -webkit-transform-origin: 50% 100%;
+      text-align: center;
+      padding-top: 6px;
+      pointer-events: none;
+    }
+
+    .spoke-line {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      width: 1.5px;
+      height: 50%;
+      margin-left: -0.75px;
+      background: rgba(255, 255, 255, 0.65);
+      transform-origin: 50% 100%;
+      -webkit-transform-origin: 50% 100%;
+      pointer-events: none;
+    }
+
+    .spoke-num {
+      display: inline-block;
+      color: #ffffff;
+      font-size: clamp(10px, 1.25vh, 13px);
+      font-weight: 900;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+    }
+
+    .spoke-num.dimmed {
+      opacity: 0.45;
+      text-decoration: line-through;
+    }
+
+    /* Center Hub */
+    .center-hub {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 33%;
+      height: 33%;
+      margin-top: -16.5%;
+      margin-left: -16.5%;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 4px solid #dbeafe;
+      box-shadow: 0 6px 16px rgba(10, 18, 60, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      z-index: 20;
+      pointer-events: none;
+      padding: 4px;
+    }
+
+    .hub-main {
+      color: #1d4ed8;
+      font-size: clamp(11px, 1.5vh, 15px);
+      font-weight: 900;
+      line-height: 1.1;
+    }
+
+    .hub-sub {
+      color: #1e3a8a;
+      font-size: clamp(7.5px, 1vh, 9.5px);
+      font-weight: 800;
+      line-height: 1.15;
+      margin-top: 2px;
+    }
+
+    /* Spin Button */
+    .spin-btn {
+      background: #ffd15c;
+      color: #182038;
+      border: none;
+      border-radius: 14px;
+      padding: 10px 26px;
+      font-size: clamp(14px, 1.45vw, 17px);
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 5px 0 #d99b1e, 0 10px 20px rgba(0, 0, 0, 0.3);
+      margin-top: 4px;
+    }
+
+    .spin-btn:hover:not(:disabled) {
+      background: #ffda7a;
+    }
+
+    .spin-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 2px 0 #d99b1e, 0 6px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .spin-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .spin-hint {
+      font-size: clamp(11.5px, 1.05vw, 13.5px);
+      font-weight: 600;
+      color: #e0e7ff;
+      text-align: center;
+    }
+
+    /* 1..26 Sector Tracker Grid (13 columns x 2 rows) */
+    .tracker-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(13, 1fr);
+      gap: 3px;
+    }
+
+    .chip {
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .chip:hover {
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .chip.active {
+      background: #ffd15c;
+      color: #182038;
+      border-color: #ffffff;
+      transform: scale(1.06);
+    }
+
+    .chip.ok {
+      background: #16a34a;
+      border-color: #86efac;
+      color: #ffffff;
+    }
+
+    .chip.err {
+      background: #dc2626;
+      border-color: #fca5a5;
+      color: #ffffff;
+    }
+
+    /* Right Column: Question Card */
+    .right-panel {
+      flex: 1;
+      min-width: 0;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 22px;
+      padding: 16px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .q-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .q-pill {
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 999px;
+      padding: 5px 14px;
+      font-size: clamp(12px, 1.05vw, 14px);
+      font-weight: 700;
+    }
+
+    .q-pill.bonus {
+      background: rgba(16, 185, 129, 0.28);
+      border-color: #6ee7b7;
+      color: #d1fae5;
+    }
+
+    .q-pill.highlight {
+      background: #ffd15c;
+      color: #182038;
+      border-color: #ffffff;
+    }
+
+    .q-text {
+      font-size: clamp(17px, 1.85vw, 24px);
+      font-weight: 800;
+      line-height: 1.35;
+      color: #ffffff;
+      margin: 10px 0;
+    }
+
+    .options-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+      justify-content: center;
+    }
+
+    .opt-btn {
+      width: 100%;
+      text-align: left;
+      background: rgba(12, 24, 82, 0.52);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      border-radius: 14px;
+      padding: 11px 16px;
+      color: #ffffff;
+      font-size: clamp(14px, 1.35vw, 18px);
+      font-weight: 600;
+      line-height: 1.3;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .opt-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.22);
+      border-color: #ffd15c;
+    }
+
+    .opt-btn:disabled {
+      cursor: default;
+    }
+
+    .opt-btn.correct {
+      background: rgba(22, 163, 74, 0.88);
+      border-color: #86efac;
+    }
+
+    .opt-btn.wrong {
+      background: rgba(220, 38, 38, 0.88);
+      border-color: #fca5a5;
+    }
+
+    .opt-letter {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: rgba(255, 209, 92, 0.22);
+      color: #ffd15c;
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    .opt-btn.correct .opt-letter,
+    .opt-btn.wrong .opt-letter {
+      background: rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+    }
+
+    /* Explanation Box */
+    .explanation-box {
+      background: rgba(9, 17, 60, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      border-radius: 14px;
+      padding: 10px 14px;
+      margin-top: 10px;
+      min-height: 62px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .exp-status {
+      font-size: clamp(13px, 1.15vw, 15px);
+      font-weight: 800;
+      margin-bottom: 3px;
+      color: #ffd15c;
+    }
+
+    .exp-status.ok {
+      color: #86efac;
+    }
+
+    .exp-status.err {
+      color: #fca5a5;
+    }
+
+    .exp-text {
+      font-size: clamp(12px, 1.05vw, 14px);
+      line-height: 1.35;
+      color: #e2e8f0;
+    }
+
+    /* Celebration Modal Overlay */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(6, 12, 44, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+
+    .modal-overlay.show {
+      display: flex;
+    }
+
+    .modal-card {
+      background: linear-gradient(145deg, #1e3a8a, #0f172a);
+      border: 2px solid #ffd15c;
+      border-radius: 24px;
+      padding: 28px 32px;
+      max-width: 480px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-emoji {
+      font-size: 52px;
+      margin-bottom: 8px;
+    }
+
+    .modal-title {
+      font-size: 24px;
+      font-weight: 900;
+      color: #ffd15c;
+      margin-bottom: 10px;
+    }
+
+    .modal-score {
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 10px;
+      color: #86efac;
+    }
+
+    .modal-desc {
+      font-size: 15px;
+      color: #e2e8f0;
+      line-height: 1.45;
+      margin-bottom: 20px;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    @media (max-width: 820px) {
+      html, body {
+        overflow-y: auto;
+        height: auto;
+      }
+      .app-container {
+        height: auto;
+      }
+      .main-grid {
+        flex-direction: column;
+      }
+      .left-panel {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Top Header Bar -->
+    <div class="top-bar">
+      <div class="topic-title">⚙️ 23-mavzu: CAD/CAM, Tizim tahlili va Hujjatlar tahlili usuli</div>
+      <div class="top-controls">
+        <span class="badge" id="scoreBadge">Ball: 0 / 26</span>
+        <span class="badge" id="playedBadge">O'ynaldi: 0 / 26</span>
+        <button type="button" class="ctrl-btn" id="soundBtn">🔊 Ovoz: Yoqilgan</button>
+        <button type="button" class="ctrl-btn" id="resetBtn">🔄 Qayta boshlash</button>
+        <button type="button" class="ctrl-btn download" id="downloadBtn">💾 HTML yuklab olish</button>
+      </div>
+    </div>
+
+    <!-- Main Two-Column Content -->
+    <div class="main-grid">
+      <!-- Left Column: Pure CSS 26-Sector Wheel -->
+      <div class="left-panel">
+        <div class="wheel-box">
+          <div class="pointer"></div>
+          <div class="wheel-frame">
+            <div class="wheel-disk" id="wheelDisk"></div>
+          </div>
+          <div class="center-hub">
+            <div class="hub-main">23-MAVZU</div>
+            <div class="hub-sub">CAD / CAM<br>26 SAVOL</div>
+          </div>
+        </div>
+
+        <button type="button" class="spin-btn" id="spinBtn">Ruletkani aylantirish</button>
+        <div class="spin-hint" id="spinHint">Ruletkani aylantiring va tushgan sektor savoliga javob bering!</div>
+
+        <!-- 1..26 Sector Tracker -->
+        <div class="tracker-grid" id="trackerGrid"></div>
+      </div>
+
+      <!-- Right Column: Active Question & Options -->
+      <div class="right-panel">
+        <div class="q-header">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <span class="q-pill">26 ta savol (20 mavzu + 6 kompyuter)</span>
+            <span class="q-pill bonus" id="categoryBadge" style="display:none;">💻 Qo'shimcha savol</span>
+          </div>
+          <span class="q-pill highlight" id="sectorLabel">Sektor: 1-savol</span>
+        </div>
+
+        <div class="q-text" id="questionText">CAD (Computer-Aided Design) tizimining asosiy vazifasi nimadan iborat?</div>
+
+        <div class="options-list" id="optionsList"></div>
+
+        <div class="explanation-box">
+          <div class="exp-status" id="expStatus">💡 Yo'riqnoma</div>
+          <div class="exp-text" id="expText">Yuqoridagi A, B, C, D variantlardan birini tanlang.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Celebration Summary Modal -->
+  <div class="modal-overlay" id="summaryModal">
+    <div class="modal-card">
+      <div class="modal-emoji">🏆</div>
+      <div class="modal-title">Barcha 26 ta savol yakunlandi!</div>
+      <div class="modal-score" id="finalScoreText">Umumiy natija: 0 / 26 ball</div>
+      <div class="modal-desc" id="finalMessageText">
+        Ajoyib ishtirok! O'quvchilar 23-mavzu (CAD/CAM va hujjatlar tahlili) hamda kompyuter savodxonligi bo'yicha bilimlarini mustahkamladilar.
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="spin-btn" id="modalRestartBtn">🔄 Yana o'ynash</button>
+        <button type="button" class="ctrl-btn" id="modalCloseBtn">Yopish</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Classic ES5 JavaScript for 100% compatibility on laptops and classroom panels
+    var QUESTIONS = [
+      {
+        id: 1,
+        bonus: false,
+        q: "CAD (Computer-Aided Design) tizimining asosiy vazifasi nimadan iborat?",
+        options: [
+          "Mahsulotni omborga joylash",
+          "Aniq 2D chizmalar va 3D modellar yaratish",
+          "Faqat matn terish",
+          "So'rovnoma o'tkazish"
+        ],
+        correct: 1,
+        exp: "CAD dasturlari (masalan, AutoCAD, SolidWorks) muhandislarga aniq 2D chizmalar va 3D modellar yaratish imkonini beradi."
+      },
+      {
+        id: 2,
+        bonus: false,
+        q: "CAM (Computer-Aided Manufacturing) tizimi nima uchun xizmat qiladi?",
+        options: [
+          "Raqamli model asosida dastgohlarni boshqarib ishlab chiqarishni avtomatlashtirish",
+          "Varaqalarni qo'lda yozish",
+          "Faqat eskiz chizish",
+          "Intervyu olish"
+        ],
+        correct: 0,
+        exp: "CAM tizimi CAD modelidan olingan boshqaruv kodi asosida dastgohlarni avtomatik boshqaradi."
+      },
+      {
+        id: 3,
+        bonus: false,
+        q: "Quyidagi dasturlardan qaysi biri CAD tizimiga misol bo'la oladi?",
+        options: [
+          "AutoCAD va SolidWorks",
+          "Excel va Access",
+          "Audition",
+          "Forms"
+        ],
+        correct: 0,
+        exp: "AutoCAD va SolidWorks 2D chizmalar hamda 3D modellar yaratuvchi mashhur CAD dasturlaridir."
+      },
+      {
+        id: 4,
+        bonus: false,
+        q: "Yangi axborot tizimi yaratishdan avval mavjud tizim qaysi bosqichda o'rganiladi?",
+        options: [
+          "Sinov bosqichida",
+          "Tizim tahlili bosqichida",
+          "Sotuv bosqichida",
+          "Arxivlash bosqichida"
+        ],
+        correct: 1,
+        exp: "Tizim tahlili bosqichida mavjud tizimdagi jarayonlar va kamchiliklar chuqur o'rganiladi."
+      },
+      {
+        id: 5,
+        bonus: false,
+        q: "Tizim tahlilining asosiy 4 ta usuli qaysi qatorda to'g'ri berilgan?",
+        options: [
+          "Hujjatlar tahlili, kuzatish, so'rovnoma va intervyu",
+          "Chizish, kesish, bo'yash, qadoqlash",
+          "Qora va oq quti, alfa, beta",
+          "Kirish, xotira, protsessor, chiqish"
+        ],
+        correct: 0,
+        exp: "Axborot tizimini tahlil qilishda hujjatlar tahlili, kuzatish, so'rovnoma va intervyu usullari qo'llaniladi."
+      },
+      {
+        id: 6,
+        bonus: false,
+        q: "Hujjatlar tahlili usulida qaysi manbalar o'rganiladi?",
+        options: [
+          "Blankalar, hisobotlar, jurnallar va buyurtma shakllari",
+          "Faqat dastgoh pasporti",
+          "Shaxsiy rasmlar",
+          "Og'zaki gaplar"
+        ],
+        correct: 0,
+        exp: "Hujjatlar tahlilida tashkilotning qog'oz va elektron hujjatlari (blankalar, hisobotlar, jurnallar) o'rganiladi."
+      },
+      {
+        id: 7,
+        bonus: false,
+        q: "Hujjatlar tahlili usulining asosiy natijasi nima?",
+        options: [
+          "Yangi dasturiy tizim uchun aniq texnik topshiriq tuziladi",
+          "Hujjatlar yo'q qilinadi",
+          "Dastgoh tezligi o'lchanadi",
+          "3D chop etiladi"
+        ],
+        correct: 0,
+        exp: "Hujjatlar tahlili ma'lumotlar oqimini aniqlab, yangi dastur uchun texnik topshiriq tuzishga asos bo'ladi."
+      },
+      {
+        id: 8,
+        bonus: false,
+        q: "«Kitob berish varaqasi»da «Kitobxon F.I.Sh.» va «Inventar raqami» qaysi ma'lumotga kiradi?",
+        options: [
+          "Chiqish ma'lumotiga",
+          "Kirish ma'lumotiga",
+          "Xatolik ma'lumotiga",
+          "Arxivga"
+        ],
+        correct: 1,
+        exp: "Kitobxon F.I.Sh. va kitob inventar raqami tizimga kiritiladigan boshlang'ich (kirish) ma'lumotlaridir."
+      },
+      {
+        id: 9,
+        bonus: false,
+        q: "Hujjatlar tahlilida ma'lumotlar oqimining 3 ta asosiy qismi qaysilar?",
+        options: [
+          "Kirish, qayta ishlash va chiqish",
+          "Boshlash, to'xtatish, o'chirish",
+          "2D, 3D, 4D",
+          "Nazariya, amaliyot, baho"
+        ],
+        correct: 0,
+        exp: "Har qanday axborot tizimida ma'lumotlar oqimi kirish, qayta ishlash va chiqish bosqichlaridan iborat."
+      },
+      {
+        id: 10,
+        bonus: false,
+        q: "CAD va CAM tizimlarining o'zaro bog'liqligi qanday?",
+        options: [
+          "CAM tizimi CAD modelidan foydalanadi",
+          "CAD CAM'dan keyin ishlatiladi",
+          "Bog'liq emas",
+          "Faqat matn teradi"
+        ],
+        correct: 0,
+        exp: "Avval CAD tizimida raqamli model yaratiladi, so'ngra CAM tizimi shu model asosida detalni ishlab chiqaradi."
+      },
+      {
+        id: 11,
+        bonus: false,
+        q: "Qaysi usulda xodimlarning ish jarayoni bevosita kuzatib o'rganiladi?",
+        options: [
+          "Kuzatish usulida",
+          "So'rovnoma usulida",
+          "Hujjatlar tahlilida",
+          "Arxivlashda"
+        ],
+        correct: 0,
+        exp: "Kuzatish usulida mutaxassis xodimlarning kundalik ish jarayonini bevosita ko'rib o'rganadi."
+      },
+      {
+        id: 12,
+        bonus: false,
+        q: "Ko'p sonli foydalanuvchilardan tezkor yozma fikr yig'ishda qaysi usul qulay?",
+        options: [
+          "So'rovnoma usuli",
+          "Intervyu usuli",
+          "Chizmachilik",
+          "CNC dasturlash"
+        ],
+        correct: 0,
+        exp: "Ko'p ishtirokchidan qisqa vaqt ichida yozma ma'lumot olish uchun so'rovnoma (anketa) eng samarali usuldir."
+      },
+      {
+        id: 13,
+        bonus: false,
+        q: "Mutaxassis bilan yuzma-yuz savol-javob qaysi usulga kiradi?",
+        options: [
+          "Intervyu usuliga",
+          "Hujjatlar tahliliga",
+          "Kuzatishga",
+          "Eksperimentga"
+        ],
+        correct: 0,
+        exp: "Mutaxassis yoki rahbar bilan bevosita savol-javob o'tkazish intervyu usuli hisoblanadi."
+      },
+      {
+        id: 14,
+        bonus: false,
+        q: "80 daqiqalik darsda «Kirish qismi» necha daqiqaga mo'ljallangan?",
+        options: [
+          "10 daqiqa",
+          "25 daqiqa",
+          "40 daqiqa",
+          "60 daqiqa"
+        ],
+        correct: 0,
+        exp: "Texnologik xaritaga ko'ra darsning kirish qismi 10 daqiqa davom etadi."
+      },
+      {
+        id: 15,
+        bonus: false,
+        q: "80 daqiqalik darsda «Asosiy bosqich» necha daqiqa davom etadi?",
+        options: [
+          "60 daqiqa",
+          "10 daqiqa",
+          "15 daqiqa",
+          "30 daqiqa"
+        ],
+        correct: 0,
+        exp: "Asosiy bosqich jami 60 daqiqa (10 d. savol-javob, 25 d. mavzu bayoni, 25 d. amaliy ish) davom etadi."
+      },
+      {
+        id: 16,
+        bonus: false,
+        q: "Mustaqil ta'limda o'quvchilar qaysi hujjatni tahlil qilishlari kerak?",
+        options: [
+          "Kutubxonaning «Kitob berish varaqasi»ni",
+          "Haydovchilik guvohnomasini",
+          "Kassa chekini",
+          "Hisoblagichni"
+        ],
+        correct: 0,
+        exp: "Mustaqil ta'lim topshirig'ida kutubxonaning «Kitob berish varaqasi» tahlil qilinadi."
+      },
+      {
+        id: 17,
+        bonus: false,
+        q: "«5» (A'lo) baho olish uchun o'quvchi qanday talabni bajaradi?",
+        options: [
+          "Tushunchalarni aniq izohlab, amaliy ishni xatosiz va xavfsiz bajaradi",
+          "Faqat qisqa javob beradi",
+          "Chala bajaradi",
+          "Faqat ko'chiradi"
+        ],
+        correct: 0,
+        exp: "«5» baho uchun tushunchalarni ravon izohlash, tahlil qilish va amaliy ishni xatosiz bajarish talab etiladi."
+      },
+      {
+        id: 18,
+        bonus: false,
+        q: "Sanoatda CAD/CAM qo'llashning asosiy afzalligi nimada?",
+        options: [
+          "Ishlab chiqarishni tezlashtiradi va xatolarni kamaytiradi",
+          "Qog'ozni ko'paytiradi",
+          "Narxni sun'iy oshiradi",
+          "Faqat qo'l mehnati"
+        ],
+        correct: 0,
+        exp: "Raqamli loyihalash va avtomatlashtirilgan dastgohlar ishlab chiqarish tezligi hamda aniqligini oshiradi."
+      },
+      {
+        id: 19,
+        bonus: false,
+        q: "Hujjatlar tahlilida «Chiqish hujjati»ga qaysi biri misol bo'ladi?",
+        options: [
+          "Qarzdorlik hisoboti",
+          "Bo'sh ariza blankasi",
+          "Pasport nusxasi",
+          "Kiruvchi buyurtma"
+        ],
+        correct: 0,
+        exp: "Qarzdorlik hisoboti ma'lumotlar qayta ishlangandan so'ng shakllanadigan chiqish ma'lumotidir."
+      },
+      {
+        id: 20,
+        bonus: false,
+        q: "Darsning «Yakuniy bosqich»ida o'qituvchi nima qiladi?",
+        options: [
+          "Faollikni mezonlar asosida baholaydi va mustaqil topshiriq beradi",
+          "Kirish qoidasini ilk bor aytadi",
+          "Yang'i mavzu boshlaydi",
+          "Davomat oladi"
+        ],
+        correct: 0,
+        exp: "Yakuniy bosqichda (10 daqiqa) o'quvchilar baholanadi va mustaqil ta'lim topshirig'i beriladi."
+      },
+      {
+        id: 21,
+        bonus: true,
+        q: "Kompyuterning «miyasi» hisoblanuvchi va barcha hisob-kitoblarni bajaruvchi asosiy qurilma nima?",
+        options: [
+          "Monitor",
+          "Protsessor (CPU)",
+          "Printer",
+          "Skaner"
+        ],
+        correct: 1,
+        exp: "Markaziy protsessor (CPU) barcha mantiqiy va arifmetik amallarni bajaruvchi asosiy qurilmadir."
+      },
+      {
+        id: 22,
+        bonus: true,
+        q: "Matn va tasvirlarni kompyuterdan qog'ozga chop etib chiqaruvchi qurilma qaysi?",
+        options: [
+          "Printer",
+          "Klaviatura",
+          "Mikrofon",
+          "Veb-kamera"
+        ],
+        correct: 0,
+        exp: "Printer kompyuterdagi elektron hujjat va rasmlarni qog'ozga chiqarish uchun xizmat qiladi."
+      },
+      {
+        id: 23,
+        bonus: true,
+        q: "Kompyuter o'chirilganda ichidagi vaqtinchalik ma'lumotlar o'chib ketadigan tezkor xotira qaysi?",
+        options: [
+          "Qattiq disk (HDD/SSD)",
+          "Tezkor xotira (RAM)",
+          "Flesh-xotira",
+          "Optik disk"
+        ],
+        correct: 1,
+        exp: "RAM (tezkor xotira) dasturlar ishlayotgan paytda ma'lumotlarni vaqtincha saqlaydi va tok uzilganda tozalanadi."
+      },
+      {
+        id: 24,
+        bonus: true,
+        q: "Qog'ozdagi matn yoki rasmni raqamli ko'rinishga o'tkazib kompyuterga kirituvchi qurilma nima?",
+        options: [
+          "Skaner",
+          "Kolonka",
+          "Proyektor",
+          "Sichqoncha"
+        ],
+        correct: 0,
+        exp: "Skaner qog'ozdagi hujjat va rasmlarni raqamli tasvirga aylantirib kompyuterga kiritadi."
+      },
+      {
+        id: 25,
+        bonus: true,
+        q: "Ma'lumotlarni saqlash o'lchov birliklari kichikdan kattaga qaysi qatorda to'g'ri joylashgan?",
+        options: [
+          "Gigabayt, Megabayt, Kilobayt, Bayt",
+          "Bayt, Kilobayt, Megabayt, Gigabayt",
+          "Megabayt, Bayt, Gigabayt, Kilobayt",
+          "Kilobayt, Bayt, Gigabayt, Megabayt"
+        ],
+        correct: 1,
+        exp: "Axborot o'lchov birliklari o'sish tartibida: Bayt → Kilobayt (KB) → Megabayt (MB) → Gigabayt (GB)."
+      },
+      {
+        id: 26,
+        bonus: true,
+        q: "Kompyuterni zararli dasturlardan himoya qiluvchi maxsus dastur qanday ataladi?",
+        options: [
+          "Arxivator",
+          "Antivirus",
+          "Brauzer",
+          "Matn muharriri"
+        ],
+        correct: 1,
+        exp: "Antivirus dasturlari kompyuterni viruslar va zararli fayllardan aniqlash hamda tozalash uchun ishlatiladi."
+      }
+    ];
+
+    var TOTAL_SECTORS = QUESTIONS.length; // 26
+    var SLICE_ANGLE = 360 / TOTAL_SECTORS; // 13.8461538...
+
+    var currentRotation = 0;
+    var isSpinning = false;
+    var activeIndex = 0;
+    var results = {}; // index -> true / false
+    var soundOn = true;
+    var audioCtx = null;
+    var tickTimer = null;
+
+    var wheelDisk = document.getElementById("wheelDisk");
+    var spinBtn = document.getElementById("spinBtn");
+    var spinHint = document.getElementById("spinHint");
+    var trackerGrid = document.getElementById("trackerGrid");
+    var sectorLabel = document.getElementById("sectorLabel");
+    var categoryBadge = document.getElementById("categoryBadge");
+    var questionText = document.getElementById("questionText");
+    var optionsList = document.getElementById("optionsList");
+    var expStatus = document.getElementById("expStatus");
+    var expText = document.getElementById("expText");
+    var scoreBadge = document.getElementById("scoreBadge");
+    var playedBadge = document.getElementById("playedBadge");
+    var soundBtn = document.getElementById("soundBtn");
+    var resetBtn = document.getElementById("resetBtn");
+    var downloadBtn = document.getElementById("downloadBtn");
+    var summaryModal = document.getElementById("summaryModal");
+    var finalScoreText = document.getElementById("finalScoreText");
+    var finalMessageText = document.getElementById("finalMessageText");
+    var modalRestartBtn = document.getElementById("modalRestartBtn");
+    var modalCloseBtn = document.getElementById("modalCloseBtn");
+
+    function playTone(freq, durationSec, type) {
+      if (!soundOn) return;
+      try {
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) {
+          audioCtx = new Ctx();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = type || "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.11, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + durationSec);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + durationSec);
+      } catch (e) {
+        // Ignore browser audio autoplay restrictions
+      }
+    }
+
+    function playWinChime() {
+      playTone(523.25, 0.14, "sine");
+      setTimeout(function () { playTone(659.25, 0.14, "sine"); }, 110);
+      setTimeout(function () { playTone(783.99, 0.24, "sine"); }, 220);
+    }
+
+    function startSpinTicks() {
+      stopSpinTicks();
+      var count = 0;
+      tickTimer = setInterval(function () {
+        count++;
+        if (count > 26) {
+          stopSpinTicks();
+          return;
+        }
+        playTone(620 - count * 6, 0.04, "triangle");
+      }, 135);
+    }
+
+    function stopSpinTicks() {
+      if (tickTimer) {
+        clearInterval(tickTimer);
+        tickTimer = null;
+      }
+    }
+
+    // Build 26 radial spoke lines & numbers (1..26) using pure HTML divs
+    function buildWheelSpokes() {
+      var html = "";
+      var i;
+      for (i = 0; i < TOTAL_SECTORS; i++) {
+        var lineDeg = (i * SLICE_ANGLE).toFixed(3);
+        var labelDeg = (i * SLICE_ANGLE + SLICE_ANGLE / 2).toFixed(3);
+        var isPlayed = Object.prototype.hasOwnProperty.call(results, i);
+        var dimClass = isPlayed ? " dimmed" : "";
+        html += '<div class="spoke-line" style="transform: rotate(' + lineDeg + 'deg); -webkit-transform: rotate(' + lineDeg + 'deg);"></div>';
+        html += '<div class="spoke" style="transform: rotate(' + labelDeg + 'deg); -webkit-transform: rotate(' + labelDeg + 'deg);"><span class="spoke-num' + dimClass + '">' + (i + 1) + '</span></div>';
+      }
+      wheelDisk.innerHTML = html;
+    }
+
+    function updateBadgesAndTracker() {
+      var keys = Object.keys(results);
+      var score = 0;
+      var k;
+      for (k = 0; k < keys.length; k++) {
+        if (results[keys[k]] === true) {
+          score++;
+        }
+      }
+      scoreBadge.textContent = "Ball: " + score + " / " + TOTAL_SECTORS;
+      playedBadge.textContent = "O'ynaldi: " + keys.length + " / " + TOTAL_SECTORS;
+
+      trackerGrid.innerHTML = "";
+      var i;
+      for (i = 0; i < TOTAL_SECTORS; i++) {
+        (function (idx) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chip";
+          btn.textContent = QUESTIONS[idx].id;
+          btn.title = QUESTIONS[idx].id + "-sektor savoli";
+          if (idx === activeIndex) {
+            btn.className += " active";
+          }
+          if (results[idx] === true) {
+            btn.className += " ok";
+          } else if (results[idx] === false) {
+            btn.className += " err";
+          }
+          btn.addEventListener("click", function () {
+            if (isSpinning) return;
+            activeIndex = idx;
+            spinHint.textContent = (idx + 1) + "-sektor tanlandi. Savolga javob bering!";
+            renderQuestion(idx);
+            updateBadgesAndTracker();
+          });
+          trackerGrid.appendChild(btn);
+        })(i);
+      }
+    }
+
+    function renderQuestion(idx) {
+      var item = QUESTIONS[idx];
+      var letters = ["A", "B", "C", "D"];
+      var answered = Object.prototype.hasOwnProperty.call(results, idx);
+
+      sectorLabel.textContent = "Sektor: " + item.id + "-savol";
+      categoryBadge.style.display = item.bonus ? "inline-block" : "none";
+      questionText.textContent = item.q;
+      optionsList.innerHTML = "";
+
+      var i;
+      for (i = 0; i < item.options.length; i++) {
+        (function (optIdx) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "opt-btn";
+          btn.innerHTML = '<span class="opt-letter">' + letters[optIdx] + '</span><span>' + item.options[optIdx] + '</span>';
+
+          if (answered) {
+            btn.disabled = true;
+            if (optIdx === item.correct) {
+              btn.className += " correct";
+            }
+          } else {
+            btn.addEventListener("click", function () {
+              selectAnswer(idx, optIdx);
+            });
+          }
+          optionsList.appendChild(btn);
+        })(i);
+      }
+
+      if (answered) {
+        if (results[idx] === true) {
+          expStatus.textContent = "✅ To'g'ri javob berilgan!";
+          expStatus.className = "exp-status ok";
+        } else {
+          expStatus.textContent = "❌ To'g'ri javob: " + letters[item.correct] + ") " + item.options[item.correct];
+          expStatus.className = "exp-status err";
+        }
+        expText.textContent = item.exp;
+      } else {
+        expStatus.textContent = "💡 Yo'riqnoma";
+        expStatus.className = "exp-status";
+        expText.textContent = "Yuqoridagi A, B, C, D variantlardan birini tanlang.";
+      }
+    }
+
+    function selectAnswer(qIdx, chosenIdx) {
+      if (Object.prototype.hasOwnProperty.call(results, qIdx)) return;
+
+      var item = QUESTIONS[qIdx];
+      var letters = ["A", "B", "C", "D"];
+      var isCorrect = (chosenIdx === item.correct);
+      results[qIdx] = isCorrect;
+
+      var btns = optionsList.querySelectorAll(".opt-btn");
+      var i;
+      for (i = 0; i < btns.length; i++) {
+        btns[i].disabled = true;
+        if (i === item.correct) {
+          btns[i].className += " correct";
+        } else if (i === chosenIdx && !isCorrect) {
+          btns[i].className += " wrong";
+        }
+      }
+
+      if (isCorrect) {
+        expStatus.textContent = "✅ Barakalla! To'g'ri javob!";
+        expStatus.className = "exp-status ok";
+        spinHint.textContent = item.id + "-sektor to'g'ri topildi! Keyingi savol uchun ruletkani aylantiring.";
+        playWinChime();
+      } else {
+        expStatus.textContent = "❌ Noto'g'ri. To'g'ri javob: " + letters[item.correct] + ") " + item.options[item.correct];
+        expStatus.className = "exp-status err";
+        spinHint.textContent = item.id + "-sektor yakunlandi. Davom etish uchun ruletkani aylantiring!";
+        playTone(210, 0.32, "sawtooth");
+      }
+
+      expText.textContent = item.exp;
+      buildWheelSpokes();
+      updateBadgesAndTracker();
+
+      if (Object.keys(results).length === TOTAL_SECTORS) {
+        var totalScore = 0;
+        var k;
+        for (k in results) {
+          if (results[k] === true) totalScore++;
+        }
+        spinHint.textContent = "🎉 Barcha 26 ta savol tugadi! Natija: " + totalScore + " / 26 ball.";
+        finalScoreText.textContent = "Umumiy natija: " + totalScore + " / " + TOTAL_SECTORS + " ball";
+        summaryModal.className = "modal-overlay show";
+        playWinChime();
+      }
+    }
+
+    function spinWheel() {
+      if (isSpinning) return;
+
+      var unplayed = [];
+      var allIndices = [];
+      var i;
+      for (i = 0; i < TOTAL_SECTORS; i++) {
+        allIndices.push(i);
+        if (!Object.prototype.hasOwnProperty.call(results, i)) {
+          unplayed.push(i);
+        }
+      }
+
+      var pool = unplayed.length > 0 ? unplayed : allIndices;
+      var targetIdx = pool[Math.floor(Math.random() * pool.length)];
+
+      // Center angle of sector targetIdx clockwise from top
+      var sectorCenter = targetIdx * SLICE_ANGLE + SLICE_ANGLE / 2;
+      var jitter = (Math.random() - 0.5) * (SLICE_ANGLE * 0.45);
+      var targetMod = (360 - sectorCenter + jitter + 360) % 360;
+
+      var curMod = ((currentRotation % 360) + 360) % 360;
+      var delta = targetMod - curMod;
+      if (delta < 0) delta += 360;
+
+      var fullSpins = (5 + Math.floor(Math.random() * 3)) * 360;
+      currentRotation = currentRotation + fullSpins + delta;
+
+      isSpinning = true;
+      spinBtn.disabled = true;
+      spinHint.textContent = "Ruletka aylanmoqda...";
+      startSpinTicks();
+
+      wheelDisk.style.webkitTransform = "rotate(" + currentRotation + "deg)";
+      wheelDisk.style.transform = "rotate(" + currentRotation + "deg)";
+
+      setTimeout(function () {
+        stopSpinTicks();
+        isSpinning = false;
+        spinBtn.disabled = false;
+        activeIndex = targetIdx;
+        spinHint.textContent = (targetIdx + 1) + "-sektor tushdi! Savolga javob bering.";
+        playTone(760, 0.16, "sine");
+        renderQuestion(targetIdx);
+        updateBadgesAndTracker();
+      }, 4050);
+    }
+
+    function resetGame() {
+      if (isSpinning) return;
+      results = {};
+      activeIndex = 0;
+      summaryModal.className = "modal-overlay";
+      buildWheelSpokes();
+      renderQuestion(0);
+      updateBadgesAndTracker();
+      spinHint.textContent = "O'yin yangilandi! Ruletkani aylantiring.";
+    }
+
+    function downloadHtmlFile() {
+      var clone = document.documentElement.cloneNode(true);
+      var cDisk = clone.querySelector("#wheelDisk");
+      if (cDisk) {
+        cDisk.removeAttribute("style");
+        cDisk.innerHTML = "";
+      }
+      var cTracker = clone.querySelector("#trackerGrid");
+      if (cTracker) cTracker.innerHTML = "";
+      var cOpts = clone.querySelector("#optionsList");
+      if (cOpts) cOpts.innerHTML = "";
+      var cModal = clone.querySelector("#summaryModal");
+      if (cModal) cModal.className = "modal-overlay";
+
+      var htmlContent = "<!DOCTYPE html>\n" + clone.outerHTML;
+      var fileName = "23_mavzu_CAD_CAM_oyini.html";
+
+      try {
+        var blob = new Blob([htmlContent], { type: "text/html;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () {
+          URL.revokeObjectURL(url);
+        }, 1000);
+        spinHint.textContent = "✅ Fayl yuklab olindi (" + fileName + "). Noutbuk yoki fleshkadan ochishingiz mumkin!";
+      } catch (err) {
+        var dataUrl = "data:text/html;charset=utf-8," + encodeURIComponent(htmlContent);
+        var link = document.createElement("a");
+        link.href = dataUrl;
+        link.download = fileName;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        spinHint.textContent = "✅ Fayl yuklab olindi! Fleshkaga saqlashingiz mumkin.";
+      }
+    }
+
+    spinBtn.addEventListener("click", spinWheel);
+    wheelDisk.addEventListener("click", spinWheel);
+
+    soundBtn.addEventListener("click", function () {
+      soundOn = !soundOn;
+      soundBtn.textContent = soundOn ? "🔊 Ovoz: Yoqilgan" : "🔇 Ovoz: O'chirilgan";
+      if (soundOn) playTone(600, 0.1, "sine");
+    });
+
+    resetBtn.addEventListener("click", resetGame);
+    modalRestartBtn.addEventListener("click", resetGame);
+    modalCloseBtn.addEventListener("click", function () {
+      summaryModal.className = "modal-overlay";
+    });
+    downloadBtn.addEventListener("click", downloadHtmlFile);
+
+    // Initialize immediately
+    buildWheelSpokes();
+    renderQuestion(0);
+    updateBadgesAndTracker();
+  </script>
+
+
+      <script>
+        (function() {
+          // The root element's background fills the whole page. As in CSS,
+          // the body's background is used when the root element has none.
+          function getPageBackgroundColor() {
+            var docStyle = window.getComputedStyle(document.documentElement);
+            var color = docStyle.backgroundColor;
+            if ((color === 'rgba(0, 0, 0, 0)' || color === 'transparent') &&
+                docStyle.backgroundImage === 'none' && document.body) {
+              color = window.getComputedStyle(document.body).backgroundColor;
+            }
+            return color || '';
+          }
+
+          var lastReportedColor = '';
+          function reportBackgroundColor() {
+            try {
+              var color = getPageBackgroundColor();
+              if (color === lastReportedColor) return;
+              lastReportedColor = color;
+              window.parent.postMessage({
+                type: 'ATARI_CODE_EMBED_BACKGROUND_COLOR',
+                backgroundColor: color
+              }, '*');
+            } catch (e) {}
+          }
+
+          // The page background usually changes through an attribute on html
+          // or body (for example a theme class), a style sheet in head, or the
+          // system color scheme.
+          if (typeof MutationObserver !== 'undefined') {
+            var observer = new MutationObserver(reportBackgroundColor);
+            observer.observe(document.documentElement, {attributes: true});
+            if (document.body) {
+              observer.observe(document.body, {attributes: true});
+            }
+            if (document.head) {
+              observer.observe(document.head, {
+                attributes: true,
+                childList: true,
+                subtree: true,
+                characterData: true
+              });
+            }
+          }
+          var colorSchemeQuery =
+              window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+          if (colorSchemeQuery && colorSchemeQuery.addEventListener) {
+            colorSchemeQuery.addEventListener('change', reportBackgroundColor);
+          }
+          window.addEventListener('load', reportBackgroundColor);
+          window.addEventListener('transitionend', reportBackgroundColor);
+          window.addEventListener('animationend', reportBackgroundColor);
+          reportBackgroundColor();
+        })();
+      </script>
+    </body></html>
